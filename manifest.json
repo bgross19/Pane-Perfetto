@@ -1,19 +1,20 @@
 {
     "name": "Pane Perfetto",
     "short_name": "Pane Perfetto",
-    "description": "Analisi e Arte della Panificazione - Advanced Bread Calculator",
-    "start_url": "./index.html",
+    "description": "Pane Perfetto v5.0 — Calcolatore artigianale di panificazione italiana, lievito madre, DDT e Tabella di Marcia",
+    "start_url": "./",
+    "scope": "./",
     "display": "standalone",
-    "background_color": "#fdfbf7",
-    "theme_color": "#c2410c",
+    "background_color": "#faf6f0",
+    "theme_color": "#9a3412",
     "icons": [
         {
-            "src": "icons/icon-192x192.png",
+            "src": "./icons/icon-192x192.png",
             "sizes": "192x192",
             "type": "image/png"
         },
         {
-            "src": "icons/icon-512x512.png",
+            "src": "./icons/icon-512x512.png",
             "sizes": "512x512",
             "type": "image/png"
         }

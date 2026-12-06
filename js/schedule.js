@@ -1,133 +1,236 @@
-const timeFormatterIt = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' });
-const timeFormatterEn = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit' });
-const dateFormatterIt = new Intl.DateTimeFormat('it-IT', { weekday: 'short', month: 'short', day: 'numeric' });
-const dateFormatterEn = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+import { STYLES, formatTemp } from './styles.js';
 
-export function formatTime(date, currentLang) {
-    return (currentLang === 'it' ? timeFormatterIt : timeFormatterEn).format(date);
+const timeFormatters = {
+    it: new Intl.DateTimeFormat('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' }),
+    en: new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+};
+
+export function formatScheduleTime(ms, lang = 'it') {
+    const fmt = lang === 'en' ? timeFormatters.en : timeFormatters.it;
+    return fmt.format(new Date(ms));
 }
 
-export function formatDateString(date, currentLang) {
-    return (currentLang === 'it' ? dateFormatterIt : dateFormatterEn).format(date);
+function formatOffsetBadge(offsetMin) {
+    if (offsetMin === 0) return '0:00';
+    const sign = offsetMin < 0 ? '-' : '+';
+    const abs = Math.abs(offsetMin);
+    const hrs = Math.floor(abs / 60);
+    const mins = abs % 60;
+    return `${sign}${hrs}:${String(mins).padStart(2, '0')}`;
 }
 
-export function generateSchedule(inputs, currentLang) {
-    const { hours, useBiga, isSourdough, startTime } = inputs;
-    const now = isSourdough ? new Date() : new Date(startTime);
-    let steps = [];
+/**
+ * Generates a chronologically ordered Tabella di Marcia schedule
+ * supporting forward ('start') and reverse ('end' = target bake finish) modes.
+ */
+export function generateSchedule(state, recipe, anchorDate = new Date()) {
+    const isIt = state.lang !== 'en';
+    const tempUnit = state.tempUnit || 'F';
+    const styleObj = STYLES[state.style] || STYLES.classico;
+    const anchorMs = anchorDate instanceof Date && !Number.isNaN(anchorDate.getTime())
+        ? anchorDate.getTime()
+        : Date.now();
 
-    if (isSourdough) {
-        // Multi-day itinerary for sourdough
-        const firstFeedingTime = new Date(now);
-        firstFeedingTime.setHours(8, 0, 0, 0); // 8:00 AM Day 1
-        if (now.getHours() >= 8) {
-             firstFeedingTime.setDate(firstFeedingTime.getDate() + 1); // If past 8am, start tomorrow
-        }
+    const rawSteps = [];
+    const preferment = state.preferment || 'none';
+    const ambientHrs = Number(state.ambientHrs) || styleObj.ambientHrs;
+    const coldHrs = Number(state.coldHrs) || 0;
 
-        const secondFeedingTime = new Date(firstFeedingTime.getTime() + 12 * 3600000); // 8:00 PM Day 1
-        const mixTime = new Date(secondFeedingTime.getTime() + 12 * 3600000); // 8:00 AM Day 2
-        const fold1Time = new Date(mixTime.getTime() + 30 * 60000); // 8:30 AM Day 2
-        const bulkEnd = new Date(mixTime.getTime() + 5 * 3600000); // 1:00 PM Day 2 (5 hrs bulk)
-        const coldRetardEnd = new Date(bulkEnd.getTime() + 15 * 3600000); // 4:00 AM Day 3 (approx 15 hrs)
-        const bakeTime = new Date(coldRetardEnd.getTime() + 4 * 3600000); // 8:00 AM Day 3
-        const coolingTime = new Date(bakeTime.getTime() + 1 * 3600000); // 9:00 AM Day 3
-
-        steps = [
-            {
-                title: { it: "1° Rinfresco", en: "1st Feeding" },
-                desc: { it: "Nutri il lievito madre (es. 1:1:1).", en: "Feed your sourdough starter (e.g. 1:1:1)." },
-                time: firstFeedingTime, date: firstFeedingTime, color: "orange-600"
-            },
-            {
-                title: { it: "2° Rinfresco", en: "2nd Feeding" },
-                desc: { it: "Nutri di nuovo per massimizzare la forza.", en: "Feed again to maximize strength." },
-                time: secondFeedingTime, date: secondFeedingTime, color: "orange-500"
-            },
-            {
-                title: { it: "Impasto", en: "Mix Dough" },
-                desc: { it: "Mischia il lievito attivo con farina, acqua e sale.", en: "Mix active starter with flour, water, salt." },
-                time: mixTime, date: mixTime, color: "orange-400"
-            },
-            {
-                title: { it: "Pieghe (Stretch & Fold)", en: "Stretch & Fold" },
-                desc: { it: "Esegui 3-4 serie di pieghe ogni 30 min.", en: "Perform 3-4 sets of folds every 30 mins." },
-                time: fold1Time, date: fold1Time, color: "orange-300"
-            },
-            {
-                title: { it: "Formatura & Frigo", en: "Shape & Cold Retard" },
-                desc: { it: "Forma la pagnotta e mettila in frigo.", en: "Shape loaf and place in fridge." },
-                time: bulkEnd, date: bulkEnd, color: "blue-400"
-            },
-            {
-                title: { it: "Infornare", en: "Bake" },
-                desc: { it: "Forno a 450°F direttamente dal frigo.", en: "Bake at 450°F straight from fridge." },
-                time: bakeTime, date: bakeTime, color: "stone-800", text: "white"
-            },
-            {
-                title: { it: "Pronto", en: "Ready" },
-                desc: { it: "Lascia raffreddare completamente.", en: "Let cool completely before slicing." },
-                time: coolingTime, date: coolingTime, color: "green-400", text: "green-800"
-            }
-        ];
-    } else if (useBiga) {
-        const bigaTime = new Date(now);
-        const mainMixTime = new Date(now.getTime() + 12 * 3600000);
-
-        steps = [
-            {
-                title: { it: "Preparazione Biga", en: "Mix Biga" },
-                desc: { it: "Impasta la Biga. Lascia a temperatura ambiente.", en: "Mix the preferment. Rest at room temp." },
-                time: bigaTime, date: bigaTime, color: "orange-600"
-            },
-            {
-                title: { it: "Impasto Principale", en: "Main Dough" },
-                desc: { it: "Aggiungi gli ingredienti rimanenti.", en: "Add remaining ingredients to the Biga." },
-                time: mainMixTime, date: mainMixTime, color: "orange-500"
-            },
-            ...generateCommonSteps(mainMixTime, hours, true)
-        ];
-    } else {
-        const start = new Date(now);
-
-        steps = [
-            {
-                title: { it: "Impasto Iniziale", en: "Initial Mix" },
-                desc: { it: "Mischia farina, acqua, lievito e sale.", en: "Mix flour, water, yeast, and salt." },
-                time: start, date: start, color: "orange-500"
-            },
-            ...generateCommonSteps(start, hours, false)
-        ];
+    // 1. Lead Step (Pre-ferment or Sourdough Starter Refresh)
+    let leadHours = 0;
+    if (preferment === 'biga' || preferment === 'poolish') {
+        leadHours = Number(state.prefermentHrs) || (preferment === 'biga' ? 16 : 12);
+        const pName = preferment === 'biga' ? 'Biga' : 'Poolish';
+        const prefTempStr = formatTemp(state.prefermentTempF ?? (preferment === 'biga' ? 64 : 72), tempUnit);
+        rawSteps.push({
+            id: 'step-preferment',
+            order: 10,
+            offsetMin: -leadHours * 60,
+            durationMin: 15,
+            timerMinutes: null,
+            title: isIt ? `Preparazione ${pName}` : `Mix ${pName} Pre-ferment`,
+            desc: isIt
+                ? `Unisci ${recipe.prefFlour}g farina, ${recipe.prefWater}g acqua e ${recipe.prefYeast.toFixed(2)}g lievito. Fermenta ${leadHours}h a ${prefTempStr}.`
+                : `Combine ${recipe.prefFlour}g flour, ${recipe.prefWater}g water, and ${recipe.prefYeast.toFixed(2)}g yeast. Ferment ${leadHours}h at ${prefTempStr}.`
+        });
+    } else if (preferment === 'sourdough') {
+        leadHours = 5;
+        const starterLabel = state.starterHydration === 50 ? 'Pasta Madre (50%)' : 'Li.Co.Li. (100%)';
+        rawSteps.push({
+            id: 'step-starter-refresh',
+            order: 10,
+            offsetMin: -leadHours * 60,
+            durationMin: 15,
+            timerMinutes: null,
+            title: isIt ? `Rinfresco ${starterLabel}` : `Refresh ${starterLabel} Starter`,
+            desc: isIt
+                ? `Rinfresca il lievito madre affinché raddoppi/triplichi al picco di attività (${recipe.starterWeight}g pronti per l'impasto).`
+                : `Feed your starter so it peaks (2–3× volume) right at mix time (${recipe.starterWeight}g active starter needed).`
+        });
     }
 
-    return steps;
-}
+    // 2. t = 0: Main Dough Mix & Autolyse
+    const waterTempStr = formatTemp(recipe.ddt.waterTempF, tempUnit);
+    const ddtClauseIt = state.ddtEnabled ? ` Acqua target DDT: ${waterTempStr}.` : '';
+    const ddtClauseEn = state.ddtEnabled ? ` Target DDT water: ${waterTempStr}.` : '';
 
-function generateCommonSteps(baseTime, hours, isBiga) {
-    const foldTime = new Date(baseTime.getTime() + 30 * 60000);
-    const bakeTime = new Date(baseTime.getTime() + hours * 3600000);
-    const coolingTime = new Date(bakeTime.getTime() + 45 * 60000);
+    rawSteps.push({
+        id: 'step-mix',
+        order: 20,
+        offsetMin: 0,
+        durationMin: 20,
+        timerMinutes: 20,
+        title: isIt ? 'Impasto Principale & Autolisi' : 'Main Dough Mix & Autolyse',
+        desc: preferment === 'sourdough'
+            ? (isIt
+                ? `Unisci ${recipe.mainFlour}g farina, ${recipe.mainWater}g acqua e ${recipe.starterWeight}g lievito madre.${ddtClauseIt} Riposa 20 min poi aggiungi ${recipe.totalSalt}g sale.`
+                : `Mix ${recipe.mainFlour}g flour, ${recipe.mainWater}g water, and ${recipe.starterWeight}g active starter.${ddtClauseEn} Rest 20 min, then add ${recipe.totalSalt}g salt.`)
+            : (isIt
+                ? `Impasta ${recipe.mainFlour}g farina, ${recipe.mainWater}g acqua e lievito${preferment !== 'none' ? ' + prefermento' : ''}.${ddtClauseIt} Aggiungi ${recipe.totalSalt}g sale${recipe.totalOil > 0 ? ` e ${recipe.totalOil}g olio` : ''} a maglia avviata.`
+                : `Mix ${recipe.mainFlour}g flour, ${recipe.mainWater}g water, and yeast${preferment !== 'none' ? ' + pre-ferment' : ''}.${ddtClauseEn} Incorporate ${recipe.totalSalt}g salt${recipe.totalOil > 0 ? ` and ${recipe.totalOil}g oil` : ''} once gluten develops.`)
+    });
 
-    return [
-        {
-            title: { it: "Primo Set di Pieghe", en: "First Fold" },
-            desc: {
-                it: isBiga ? "Rafforza la maglia glutinica." : "Rafforza l'impasto.",
-                en: isBiga ? "Strengthen the dough structure." : "Strengthen the dough."
-            },
-            time: foldTime, date: foldTime, color: "orange-300"
-        },
-        {
-            title: { it: "Infornare", en: "Bake" },
-            desc: {
-                it: isBiga ? "Forno a 450°F (preriscalda la pentola!)." : "Preriscalda la pentola 30 min prima.",
-                en: isBiga ? "450°F oven (preheat Dutch oven!)." : "Preheat Dutch oven 30 mins before this."
-            },
-            time: bakeTime, date: bakeTime, color: "stone-800", text: "white"
-        },
-        {
-            title: { it: "Pronto da Mangiare", en: "Ready to Eat" },
-            desc: { it: "Raffreddamento completato. Taglia!", en: "Cooling complete. Slice it!" },
-            time: coolingTime, date: coolingTime, color: "green-400", text: "green-800"
-        }
-    ];
+    // 3. Folds during early bulk fermentation
+    const bulkMinutes = Math.round(ambientHrs * 60 * 0.65);
+    const finalProofMinutes = Math.round(ambientHrs * 60 * 0.35);
+    const foldOffset = bulkMinutes >= 90 ? 30 : 20;
+    const foldInterval = bulkMinutes >= 90 ? 30 : 20;
+    const isCoil = state.style === 'ciabatta' || recipe.hydration >= 75;
+
+    rawSteps.push({
+        id: 'step-folds',
+        order: 30,
+        offsetMin: foldOffset,
+        durationMin: foldInterval,
+        timerMinutes: foldInterval,
+        title: isIt
+            ? (isCoil ? '2× Coil Folds (Pieghe in Ciotola)' : '2× Giri di Pieghe (Stretch & Fold)')
+            : (isCoil ? '2× Gentle Coil Folds' : '2× Stretch & Fold Sets'),
+        desc: isIt
+            ? `Esegui 2 serie di pieghe a distanza di ${foldInterval} min per dare forza e tensione alla maglia glutinica.`
+            : `Perform 2 sets of folds spaced ${foldInterval} min apart to build dough strength and vertical structure.`
+    });
+
+    // 4. Cold Retard (optional)
+    let cursorMin = bulkMinutes;
+    if (coldHrs > 0) {
+        const fridgeStr = formatTemp(38, tempUnit);
+        rawSteps.push({
+            id: 'step-cold-retard',
+            order: 40,
+            offsetMin: cursorMin,
+            durationMin: coldHrs * 60,
+            timerMinutes: null,
+            title: isIt ? `Maturazione in Frigo (${coldHrs}h a ${fridgeStr})` : `Cold Retard in Fridge (${coldHrs}h at ${fridgeStr})`,
+            desc: isIt
+                ? 'Copri ermeticamente e riponi in frigorifero per lo sviluppo enzimatico di aromi e digeribilità.'
+                : 'Cover airtight and refrigerate for slow enzymatic flavor development and digestibility.'
+        });
+        cursorMin += coldHrs * 60;
+    }
+
+    // 5. Divide & Shape (using exact recipe.unitMass)
+    const unitLabelIt = state.units > 1 ? styleObj.unitLabelPluralIt.toLowerCase() : styleObj.unitLabelIt.toLowerCase();
+    const unitLabelEn = state.units > 1 ? styleObj.unitLabelPluralEn.toLowerCase() : styleObj.unitLabelEn.toLowerCase();
+    let shapeDescIt;
+    let shapeDescEn;
+
+    if (state.style === 'pizza') {
+        shapeDescIt = `Staglia e pirla ${state.units} ${unitLabelIt} da ~${recipe.unitMass}g cad. con chiusura stretta sul fondo.`;
+        shapeDescEn = `Divide and tightly ball ${state.units} ${unitLabelEn} at ~${recipe.unitMass}g each.`;
+    } else if (state.style === 'focaccia') {
+        shapeDescIt = `Stendi delicatamente in ${state.units} ${unitLabelIt} ben oliata (~${recipe.unitMass}g cad.) e lascia rilassare per l'appretto.`;
+        shapeDescEn = `Transfer to ${state.units} generously oiled ${unitLabelEn} (~${recipe.unitMass}g each) and stretch gently.`;
+    } else {
+        shapeDescIt = `Rovescia sul banco, staglia ${state.units} ${unitLabelIt} da ~${recipe.unitMass}g cad., pre-forma e chiudi con tensione superficiale.`;
+        shapeDescEn = `Turn out onto bench, divide ${state.units} ${unitLabelEn} (~${recipe.unitMass}g each), pre-shape, and shape with surface tension.`;
+    }
+
+    rawSteps.push({
+        id: 'step-shape',
+        order: 50,
+        offsetMin: cursorMin,
+        durationMin: 15,
+        timerMinutes: null,
+        title: isIt ? 'Staglio e Formatura' : 'Divide & Shape',
+        desc: isIt ? shapeDescIt : shapeDescEn
+    });
+
+    // 6. Preheat & Bake (chronologically sorted so Preheat is always accurate even on short proofs)
+    const bakeOffset = cursorMin + finalProofMinutes;
+    const preheatOffset = bakeOffset - styleObj.preheatMin;
+    const bakeBadge = isIt ? styleObj.bakeTempBadgeIt : styleObj.bakeTempBadgeEn;
+
+    rawSteps.push({
+        id: 'step-preheat',
+        order: 55,
+        offsetMin: preheatOffset,
+        durationMin: styleObj.preheatMin,
+        timerMinutes: styleObj.preheatMin,
+        title: isIt ? 'Accensione Forno (Preriscaldamento)' : 'Preheat Oven / Baking Vessel',
+        desc: isIt
+            ? `Preriscalda forno / ghisa / pietra per ${styleObj.preheatMin} min (${bakeBadge}).`
+            : `Preheat oven, Dutch oven, or stone for ${styleObj.preheatMin} min (${bakeBadge}).`
+    });
+
+    rawSteps.push({
+        id: 'step-bake',
+        order: 60,
+        offsetMin: bakeOffset,
+        durationMin: styleObj.bakeDurationMin,
+        timerMinutes: styleObj.bakeDurationMin,
+        title: isIt ? 'Infornata e Cottura' : 'Score & Bake',
+        desc: isIt
+            ? `Fine appretto (${finalProofMinutes} min). Inforna seguendo il protocollo termico (${styleObj.bakeDurationMin} min).`
+            : `Final proof complete (${finalProofMinutes} min). Load into oven per thermal protocol (${styleObj.bakeDurationMin} min).`
+    });
+
+    // 7. Cooling (when applicable)
+    if (styleObj.coolMin > 0) {
+        rawSteps.push({
+            id: 'step-cool',
+            order: 70,
+            offsetMin: bakeOffset + styleObj.bakeDurationMin,
+            durationMin: styleObj.coolMin,
+            timerMinutes: styleObj.coolMin,
+            title: isIt ? 'Raffreddamento su Griglia' : 'Wire Rack Cooling',
+            desc: isIt
+                ? `Lascia stabilizzare la mollica su griglia rialzata per ${styleObj.coolMin} min prima del taglio.`
+                : `Cool on a wire rack for ${styleObj.coolMin} min so crumb starches set cleanly before slicing.`
+        });
+    }
+
+    // Sort chronologically, breaking ties by workflow order
+    rawSteps.sort((a, b) => (a.offsetMin - b.offsetMin) || (a.order - b.order));
+
+    const firstOffsetMin = rawSteps[0].offsetMin;
+    const bakeFinishOffsetMin = bakeOffset + styleObj.bakeDurationMin;
+
+    let tZeroMs;
+    if (state.scheduleMode === 'end') {
+        tZeroMs = anchorMs - (bakeFinishOffsetMin * 60000);
+    } else {
+        tZeroMs = anchorMs - (firstOffsetMin * 60000);
+    }
+
+    const steps = rawSteps.map((st) => {
+        const timestampMs = tZeroMs + (st.offsetMin * 60000);
+        return {
+            ...st,
+            badge: formatOffsetBadge(st.offsetMin),
+            timestampMs,
+            formattedTime: formatScheduleTime(timestampMs, state.lang)
+        };
+    });
+
+    const totalMinutes = bakeFinishOffsetMin - firstOffsetMin;
+    const bakeFinishMs = tZeroMs + (bakeFinishOffsetMin * 60000);
+    const startMs = tZeroMs + (firstOffsetMin * 60000);
+
+    return {
+        steps,
+        totalMinutes,
+        bakeFinishMs,
+        startMs
+    };
 }
