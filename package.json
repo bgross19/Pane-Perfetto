@@ -1,24 +1,17 @@
 {
-  "name": "app",
-  "version": "1.0.0",
-  "description": "",
-  "main": "sw.js",
+  "name": "pane-perfetto",
+  "version": "5.0.0",
+  "description": "Pane Perfetto — Artisanal Italian Bread & Pizza Baker's Math Calculator and Baking Companion PWA",
+  "main": "js/app.js",
+  "type": "module",
   "scripts": {
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js"
+    "test": "node --test tests/*.test.js",
+    "serve": "python3 -m http.server 8080"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/bgross19/Pane-Perfetto.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "module",
-  "bugs": {
-    "url": "https://github.com/bgross19/Pane-Perfetto/issues"
-  },
-  "homepage": "https://github.com/bgross19/Pane-Perfetto#readme",
-  "devDependencies": {
-    "jest": "^30.4.2"
-  }
+  "author": "bgross19",
+  "license": "ISC"
 }
